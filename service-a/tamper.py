@@ -1,6 +1,6 @@
 """변조 실험용 스크립트: 웹을 거치지 않고 DB 파일을 직접 고친다 (서명은 그대로 둠)
 
-사용법 (service-a 폴더에서, 서비스를 켠 상태로 실행해도 됨)
+사용법 (프로젝트 루트에서 .venv\Scripts\python service-a\tamper.py ..., 서비스를 켠 상태로 실행해도 됨)
   python tamper.py                       → 글 목록(번호, 제목, 서명 여부) 출력
   python tamper.py 3 "바뀐 본문"           → 3번 글의 본문을 DB에서 직접 변경
   python tamper.py 3 --title "바뀐 제목"   → 3번 글의 제목을 DB에서 직접 변경

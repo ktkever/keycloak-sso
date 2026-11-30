@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}서명 검증 · {{ post.title }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('post_detail', post_id=post.id) }}">← 글로 돌아가기</a></p>
+<div class="page-head"><h1>게시글 작성자 서명 검증 (ECDSA P-256)</h1></div>
+
+{% if sig.status in ('unsigned', 'nokey') %}
+<div class="card"><p class="muted">이 글에는 서명이 없습니다. 서명 기능을 넣기 전에 작성된 글입니다.</p></div>
+{% else %}
+{% set m = sig.steps %}
+<div class="card">
+  <h2>결과</h2>
+  {% if sig.status == 'valid' %}
+  <div class="sig-box ok"><b>✔ 검증 성공</b><span>x(X) mod n = r 이므로, {{ post.author_name }}의 개인키로 서명한 내용이 그대로입니다.</span></div>
+  {% else %}
+  <div class="sig-box bad"><b>⚠ 검증 실패 (변조 감지)</b><span>내용이 바뀌어 H(m)이 달라졌고, 그래서 x(X) mod n ≠ r 입니다.</span></div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>1. 서명 대상 메시지 m</h2>
+  <p class="muted">글 번호·분류·제목·본문·작성자·서명 시각을 정해진 순서의 JSON으로 묶은 것</p>
+  <pre class="msg">{{ sig.message }}</pre>
+</div>
+
+<div class="card">
+  <h2>2. 작성자 공개키와 저장된 서명</h2>
+  <table class="info">
+    <tr><th>작성자</th><td>{{ post.author_name }} <code>{{ post.author_sub[:8] }}…</code></td></tr>
+    <tr><th>공개키 Q = dG</th><td><code>x = {{ sig.Q[0] | hex }}</code><br><code>y = {{ sig.Q[1] | hex }}</code></td></tr>
+    <tr><th>서명 시각</th><td>{{ post.signed_at | ts }}</td></tr>
+    <tr><th>r = x(kG) mod n</th><td><code>{{ m.r | hex }}</code></td></tr>
+    <tr><th>s = k⁻¹(H(m) + dr) mod n</th><td><code>{{ m.s | hex }}</code></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>3. 검증 계산 (수업 수식)</h2>
+  <table class="info">
+    <tr><th>H(m) = SHA-256(m)</th><td><code>{{ sig.e | hex }}</code></td></tr>
+    {% if m.w is defined %}
+    <tr><th>w = s⁻¹ mod n</th><td><code>{{ m.w | hex }}</code><br><span class="muted">확장 유클리드 알고리즘</span></td></tr>
+    <tr><th>u₁ = H(m)·w mod n</th><td><code>{{ m.u1 | hex }}</code></td></tr>
+    <tr><th>u₂ = r·w mod n</th><td><code>{{ m.u2 | hex }}</code></td></tr>
+    {% if m.X is defined %}
+    <tr><th>X = u₁G + u₂Q</th><td><code>x = {{ m.X[0] | hex }}</code><br><code>y = {{ m.X[1] | hex }}</code></td></tr>
+    <tr><th>x(X) mod n</th><td><code>{{ m.v | hex }}</code></td></tr>
+    {% endif %}
+    {% endif %}
+    <tr><th>x(X) mod n == r ?</th><td><b style="color:{{ '#059669' if m.valid else '#c00' }}">{{ 'True' if m.valid else 'False' }}</b>{% if m.reason %} <span class="muted">({{ m.reason }})</span>{% endif %}</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>개인키는 어디에?</h2>
+  <p class="muted" style="margin:0">개인키 d는 DB에 그대로 저장하지 않고 서버 비밀값(.env)으로 만든 마스크와 XOR해서 보관합니다.
+  그래서 DB 파일만 고친 공격자는 d를 몰라 새 서명을 만들 수 없고, 바꾼 내용은 위 검증에서 바로 드러납니다.</p>
+</div>
+{% endif %}
+{% endblock %}

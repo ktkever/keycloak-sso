@@ -31,7 +31,7 @@
   {% for p in posts %}
   <a class="post-row {{ 'pinned' if p.category == '공지' }}" href="{{ url_for('post_detail', post_id=p.id) }}">
     <span class="badge {{ 'notice' if p.category == '공지' }}">{{ p.category }}</span>
-    <span class="post-title">{{ p.title }}{% if p.comment_count %} <span class="count">[{{ p.comment_count }}]</span>{% endif %}</span>
+    <span class="post-title">{{ p.title }}{% if p.comment_count %} <span class="count">[{{ p.comment_count }}]</span>{% endif %}{% set st = sig_status[p.id] %}{% if st == 'valid' %} <span class="sig-dot ok" title="작성자 서명 확인됨">✔ 서명</span>{% elif st == 'tampered' %} <span class="sig-dot bad" title="서명이 맞지 않음: 내용이 변조됨">⚠ 변조</span>{% endif %}</span>
     <span class="post-meta">{{ p.author_name }}</span>
     <span class="post-meta">{{ p.created_at | ts }}</span>
     <span class="post-meta">조회 {{ p.views }}</span>

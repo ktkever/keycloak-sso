@@ -13,6 +13,22 @@
   </p>
   <div class="post-body">{{ post.body }}</div>
 
+  {% if sig.status == 'valid' %}
+  <div class="sig-box ok">
+    <b>✔ 작성자 서명 확인됨</b>
+    <span>{{ post.author_name }}의 개인키로 서명된 내용과 정확히 일치합니다. (ECDSA P-256, {{ post.signed_at | ts }} 서명)</span>
+    <a href="{{ url_for('post_signature', post_id=post.id) }}">검증 과정 보기 →</a>
+  </div>
+  {% elif sig.status == 'tampered' %}
+  <div class="sig-box bad">
+    <b>⚠ 변조 감지</b>
+    <span>저장된 서명과 지금 내용이 맞지 않습니다. 작성자가 쓴 뒤 누군가 내용을 바꿨습니다.</span>
+    <a href="{{ url_for('post_signature', post_id=post.id) }}">검증 과정 보기 →</a>
+  </div>
+  {% else %}
+  <div class="sig-box none"><b>서명 없음</b><span>서명 기능을 넣기 전에 작성된 글입니다. 작성자가 수정하면 서명이 붙습니다.</span></div>
+  {% endif %}
+
   {% if post.author_sub == user.sub %}
   <div class="actions">
     <a class="btn btn-ghost btn-sm" href="{{ url_for('edit_post', post_id=post.id) }}">수정</a>

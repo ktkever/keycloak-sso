@@ -3,6 +3,7 @@
 - 카테고리(공지/자유/질문/자료)별 게시글, 검색, 페이지 나누기
 - 댓글
 - 작성자 본인만 글·댓글 수정/삭제 (작성자 = Keycloak 토큰의 sub)
+- 게시글 작성자 ECDSA 서명: 저장할 때 서명, 볼 때마다 검증 (post_sign.py) ← 가점 #2 응용
 - 데이터는 SQLite(data.db)에 저장
 """
 import math
@@ -19,6 +20,7 @@ load_dotenv(BASE_DIR / ".env")
 from flask import Flask, abort, flash, g, redirect, render_template, request, url_for  # noqa: E402
 
 from auth import current_user, init_auth, login_required  # noqa: E402
+import post_sign  # noqa: E402
 
 app = Flask(__name__)
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
@@ -71,12 +73,18 @@ def close_db(_exc):
 
 with sqlite3.connect(DB_PATH) as conn:
     conn.executescript(SCHEMA)
+    post_sign.migrate(conn)
 
 
 # ── 템플릿 공통 ─────────────────────────────────────────────────────
 @app.template_filter("ts")
 def format_ts(t):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if t else "-"
+
+
+@app.template_filter("hex")
+def format_hex(n):
+    return f"0x{n:064x}" if isinstance(n, int) and n.bit_length() <= 256 else f"0x{n:x}"
 
 
 @app.context_processor
@@ -142,7 +150,8 @@ def index():
             LIMIT ? OFFSET ?""",
         params + [PER_PAGE, (page - 1) * PER_PAGE],
     ).fetchall()
-    return render_template("board_list.html", posts=posts, categories=CATEGORIES,
+    sig_status = {p["id"]: post_sign.verify_post(db, p)["status"] for p in posts}
+    return render_template("board_list.html", posts=posts, sig_status=sig_status, categories=CATEGORIES,
                            cat=cat, q=q, page=page, pages=pages, total=total)
 
 
@@ -160,6 +169,7 @@ def new_post():
             "INSERT INTO posts (category, title, body, author_sub, author_name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (form["category"], form["title"], form["body"], user["sub"], user["display_name"], int(time.time())),
         )
+        post_sign.sign_post(get_db(), cur.lastrowid)  # 작성자의 개인키로 서명
         get_db().commit()
         flash("글을 등록했습니다.")
         return redirect(url_for("post_detail", post_id=cur.lastrowid))
@@ -175,7 +185,18 @@ def post_detail(post_id):
     db.commit()
     post = get_post_or_404(post_id)
     comments = db.execute("SELECT * FROM comments WHERE post_id = ? ORDER BY created_at, id", (post_id,)).fetchall()
-    return render_template("board_detail.html", post=post, comments=comments)
+    sig = post_sign.verify_post(db, post)
+    return render_template("board_detail.html", post=post, comments=comments, sig=sig)
+
+
+@app.route("/posts/<int:post_id>/signature")
+@login_required
+def post_signature(post_id):
+    """서명 검증 과정을 수업 수식 순서대로 보여주는 화면"""
+    db = get_db()
+    post = get_post_or_404(post_id)
+    sig = post_sign.verify_post(db, post, detail=True)
+    return render_template("signature.html", post=post, sig=sig)
 
 
 @app.route("/posts/<int:post_id>/edit", methods=["GET", "POST"])
@@ -193,6 +214,7 @@ def edit_post(post_id):
             "UPDATE posts SET category = ?, title = ?, body = ?, updated_at = ? WHERE id = ?",
             (form["category"], form["title"], form["body"], int(time.time()), post_id),
         )
+        post_sign.sign_post(get_db(), post_id)  # 정상 수정이면 작성자 키로 다시 서명
         get_db().commit()
         flash("글을 수정했습니다.")
         return redirect(url_for("post_detail", post_id=post_id))

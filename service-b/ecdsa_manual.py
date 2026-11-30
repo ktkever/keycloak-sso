@@ -1,10 +1,11 @@
-"""ECDSA(P-256) 서명 검증을 수업 수식 그대로 직접 구현한 모듈
+"""ECDSA(P-256) 서명 생성·검증을 수업 수식 그대로 직접 구현한 모듈
 
 수업 내용과의 대응
 - 모듈러 역원: 확장 유클리드 알고리즘 (egcd, mod_inverse)
 - 소수체 타원곡선 E_p(a, b): y^2 = x^3 + ax + b (mod p)
 - 두 점 덧셈 / 2배 연산: 기울기 lambda로 좌표 계산 (point_add)
 - 스칼라 곱 kP: double-and-add (scalar_mult)
+- ECDSA 서명: r = x(kG) mod n, s = k^-1(H(m) + dr) mod n
 - ECDSA 검증: w = s^-1, u1 = H(m)w, u2 = rw, X = u1*G + u2*Q, x(X) mod n == r ?
 
 외부 암호 라이브러리 없이 hashlib(SHA-256)만 사용한다.
@@ -85,6 +86,32 @@ def scalar_mult(k, pt):
         addend = point_add(addend, addend)
         k >>= 1
     return result
+
+
+# ── 키 생성과 ECDSA 서명 ────────────────────────────────────────────
+def generate_keypair():
+    """개인키 d ∈ [1, n-1]을 무작위로 고르고, 공개키 Q = dG를 계산"""
+    import secrets
+    d = secrets.randbelow(N - 1) + 1
+    return d, scalar_mult(d, G)
+
+
+def ecdsa_sign(message: bytes, d: int):
+    """수업 수식 그대로 서명: r = x(kG) mod n, s = k^-1 (H(m) + d*r) mod n
+
+    k는 서명마다 새로 뽑는 일회용 난수다. 같은 k를 두 번 쓰면 개인키 d가 계산되어 노출된다.
+    """
+    import secrets
+    e = int.from_bytes(hashlib.sha256(message).digest(), "big")  # H(m)
+    while True:
+        k = secrets.randbelow(N - 1) + 1
+        R = scalar_mult(k, G)          # kG
+        r = R[0] % N                   # r = x(kG) mod n
+        if r == 0:
+            continue
+        s = mod_inverse(k, N) * (e + d * r) % N  # s = k^-1 (H(m) + dr) mod n
+        if s != 0:
+            return r, s
 
 
 # ── ECDSA 검증 ──────────────────────────────────────────────────────

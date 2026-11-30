@@ -40,3 +40,11 @@ copy service-b\.env.example service-b\.env
 - Keycloak 토큰 서명을 ES256(ECDSA, NIST P-256)으로 설정
 - `service-b/ecdsa_manual.py`: 외부 암호 라이브러리 없이 확장 유클리드 알고리즘, 타원곡선 점 덧셈·2배·스칼라 곱, ECDSA 검증 수식을 직접 구현
 - 서비스 B `/ecdsa` 화면 (세션 정보 → 보안 도구): 직접 검증 결과, PyJWT 검증 결과, 변조 토큰 검증 결과를 비교하고 중간 계산값(H(m), w, u1, u2, X)을 표시
+
+## 가점 #2 응용: 게시글 작성자 서명 (TeamBoard)
+
+- 글을 저장·수정할 때 작성자(Keycloak `sub`)의 P-256 개인키로 ECDSA 서명 (`service-a/post_sign.py`)
+  - 서명 생성도 수업 수식 그대로 직접 구현: `r = x(kG) mod n`, `s = k⁻¹(H(m) + dr) mod n` (`ecdsa_manual.ecdsa_sign`)
+- 글을 볼 때마다 작성자 공개키로 검증 → 목록·상세에 "✔ 서명" / "⚠ 변조" 표시, `/posts/<id>/signature`에서 계산 과정 확인
+- 개인키는 `SIGNING_MASTER_KEY`(없으면 `FLASK_SECRET_KEY`)로 만든 HMAC 마스크와 XOR해 저장 → DB만 고친 공격자는 재서명 불가
+- 변조 실험: `python tamper.py` (목록) / `python tamper.py <글번호> "바뀐 본문"` (DB 직접 수정)

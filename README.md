@@ -23,7 +23,7 @@ Keycloak 하나로 두 웹 서비스(A: TeamBoard 팀 게시판, B: PlanIt 일�
 ## 실행 방법 (Windows PowerShell)
 
 ```powershell
-# 1. Keycloak
+# 1. Keycloak (첫 실행 시 keycloak/sso-lab-realm.json 자동 import)
 docker compose up -d
 
 # 2. Python 가상환경 (프로젝트 루트에서 1회)
@@ -39,7 +39,10 @@ copy service-b\.env.example service-b\.env
 .venv\Scripts\python service-b\app.py
 ```
 
-`.env`에는 client secret이 들어가므로 GitHub에 올리지 않습니다(`.gitignore`에 포함).
+- 테스트 계정: `testuser` / `test1234` (Keycloak 관리 콘솔: `admin` / `admin`)
+- `keycloak/sso-lab-realm.json`의 client secret(`service-*-dev-secret`)은 localhost 실습용 공개 값이며 `.env.example`과 같습니다. 실제 배포라면 관리 콘솔에서 재발급하세요.
+- import는 realm이 없을 때만 실행됩니다. 이미 만든 볼륨에 다시 적용하려면 `docker compose down -v` 후 재실행.
+- `.env`는 GitHub에 올리지 않습니다(`.gitignore`에 포함).
 
 ## 인증 흐름
 
